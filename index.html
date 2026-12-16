@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio Desk – Indian Stocks</title>
+<style>
+:root{--bg:#f3f6fa;--card:#fff;--tx:#071426;--mut:#5b6b80;--ac:#285582;--nv:#102746;--ln:#dbe3ee;--up:#127a4a;--dn:#b3261e;--in:#eef3f9}
+:root[data-theme=dark]{--bg:#071426;--card:#102746;--tx:#eaf1fa;--mut:#9db0c8;--ac:#6fa3da;--nv:#0a1c36;--ln:#24406a;--up:#4fd195;--dn:#ff8a80;--in:#0c213f}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--nv);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;font-family:Georgia,serif;letter-spacing:.3px}
+nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+nav a{color:#c9d8ec;text-decoration:none;padding:6px 11px;border-radius:6px;font-size:14px}
+nav a.on{background:#285582;color:#fff}nav a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #6fa3da;outline-offset:2px}
+main{max-width:1150px;margin:0 auto;padding:16px}
+h2{font-family:Georgia,serif;font-size:22px;margin:4px 0 14px}h3{margin:0 0 10px;font-size:16px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:14px}
+.kpi small{color:var(--mut);display:block}.kpi b{font-size:21px}
+.two{display:grid;gap:14px;grid-template-columns:1fr 1fr}@media(max-width:760px){.two{grid-template-columns:1fr}}
+.up{color:var(--up)}.dn{color:var(--dn)}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--ln);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600}
+form.f{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end;margin-bottom:14px}
+label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;gap:3px}
+input,select,textarea{font:inherit;padding:8px;border:1px solid var(--ln);border-radius:6px;background:var(--in);color:var(--tx);width:100%}
+button{font:inherit;padding:8px 14px;border:0;border-radius:6px;background:var(--ac);color:#fff;cursor:pointer}
+button.g{background:transparent;color:var(--ac);border:1px solid var(--ac)}button.x{background:transparent;color:var(--dn);padding:2px 8px}
+td input{width:90px;padding:4px 6px;text-align:right}.empty{color:var(--mut);padding:18px;text-align:center}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--nv);color:#fff;padding:9px 16px;border-radius:6px;display:none;z-index:9}
+.stat{font-size:13px;color:#c9d8ec}.stat.err{color:#ffb4ab}.stat.warn{color:#ffd99a}.stat.sync{color:#9fd0ff}.stat.sync::before{content:'';display:inline-block;width:11px;height:11px;margin-right:6px;border:2px solid #9fd0ff;border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}@keyframes sp{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.stat.sync::before{animation:none}}.badge{font-size:12px;padding:2px 8px;border-radius:10px;background:#24406a;color:#c9d8ec}.badge.up{background:#127a4a;color:#fff}.note{color:var(--mut);font-size:13px}canvas{max-height:260px}
+</style>
+</head>
+<body>
+<header><h1>Portfolio Desk</h1><nav id="nav"></nav><span id="mkt" class="badge"></span><span id="stat" class="stat"></span>
+<button class="g" style="color:#fff;border-color:#6fa3da" data-act="sync">Refresh prices</button>
+<button class="g" style="color:#fff;border-color:#6fa3da" data-act="theme">Theme</button></header>
+<main id="app"></main><div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const K='portfolio_desk_v1',TABS=['Dashboard','Holdings','Transactions','Watchlist','What-If','Calculator','Settings'];
+const PER=[['1D','d1'],['1W','w1'],['1M','m1'],['3M','m3'],['6M','m6'],['1Y','y1'],['2Y','y2'],['3Y','y3'],['5Y','y5'],['All','allP']];
+const DEFAULT_SHEET='https://docs.google.com/spreadsheets/d/e/2PACX-1vSgOPyz2Rj6vCICWVhc-48JKq6pcZ0BDWq_A6eJ06rlmQ1w5GuXq6YJPN4sTeNpS-tMIwvlA-0v03G4/pub?gid=1519150799&single=true&output=csv';
+const DEFAULT_API='https://script.google.com/macros/s/AKfycbzQAmWY5fVvvkFQBzcQbpRY2MA7bBls-Tbspf056rs0BLrERbprHJ0Ir3TpJ9VItyy9Nw/exec';
+function mig(o){if(!o.set.apiMig){o.set.script=o.set.script||DEFAULT_API;o.set.apiMig=1}if(!o.set.script&&!o.set.sheet)o.set.sheet=DEFAULT_SHEET}
+const DEF=()=>({tx:[],prices:{},watch:[],sims:[],snaps:{},names:{},set:{sheet:DEFAULT_SHEET,script:DEFAULT_API,apiMig:1,theme:'light',dp:15.34,brk:0,last:0}});
+let S=(()=>{try{const s=JSON.parse(localStorage.getItem(K));if(s){const d=DEF(),o={...d,...s,set:{...d.set,...(s.set||{})}};o.names=s.names||{};if(!(s.set&&s.set.apiMig))o.set.apiMig=0;mig(o);Object.values(o.prices).forEach(p=>{if(p&&!p.f&&p.p!=null)p.m=true});return o}}catch(e){}return DEF()})();
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('Could not save – browser storage is full or blocked')}};
+const inr=n=>n==null||isNaN(n)?'–':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(n);
+const num=n=>n==null||isNaN(n)?'–':new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(n);
+const pc=n=>n==null||!isFinite(n)?'–':(n>=0?'+':'')+n.toFixed(2)+'%';
+const cls=n=>n==null||!isFinite(n)?'':n>=0?'up':'dn';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10);
+const sym=s=>String(s).trim().toUpperCase().replace(/^(NSE|BSE):/,'').replace(/\.(NS|BO)$/,'');
+const fdt=t=>t?new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+let charts=[],tab=(location.hash.slice(1)||'Dashboard'),hyp={sym:'',amt:5000},st={k:'idle',m:'Not synced yet'},busy=false,pending=false;
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
+
+/* ---------- market and price helpers ---------- */
+function mkt(){const d=new Date(Date.now()+19800000),m=d.getUTCHours()*60+d.getUTCMinutes(),w=d.getUTCDay();return w>0&&w<6&&m>=555&&m<=930}
+function parseLC(t){const m=/(\d{1,2})-([A-Za-z]{3})-(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})/.exec(t||'');if(m){const i='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ').indexOf(m[2].toLowerCase());if(i>=0)return new Date(+m[3],i,+m[1],+m[4],+m[5],+m[6]).getTime()}const d=Date.parse(t);return isNaN(d)?null:d}
+function qlabel(p){if(!p||p.p==null)return'';if(p.m)return'Manual price';const t=p.lc||fdt(p.tt)||'time not given';
+ if(p.err==='stale')return'Stale · last good price from '+(p.lc||fdt(p.f));
+ if(p.tt&&(Date.now()-p.tt)/36e5>36)return'Possibly outdated · sheet checked '+t;
+ return'Sheet price · checked '+t+(mkt()?'':' · market closed')}
+const hist=(p,k)=>!p?null:k==='d1'?p.prev:(k==='allP'?p.allP:p.h&&p.h[k]);
+const chg=(p,k)=>{const h=hist(p,k);return p&&p.p!=null&&h?(p.p-h)/h*100:null};
+function charges(v,buy,del=true){const br=+S.set.brk||0,tx=v*0.0000297,se=v*0.000001,gst=.18*(br+tx+se),stt=del?v*.001:(buy?0:v*.00025),sd=buy?v*(del?.00015:.00003):0,dp=!buy&&del?+S.set.dp||0:0;return{br,tx,se,gst,stt,sd,dp,t:br+tx+se+gst+stt+sd+dp}}
+function calc(){const by={};[...S.tx].sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id).forEach(t=>{
+ const h=by[t.sym]||(by[t.sym]={sym:t.sym,qty:0,cost:0,real:0});
+ if(t.type==='BUY'){h.qty+=t.qty;h.cost+=t.qty*t.price+t.fees}
+ else{const avg=h.qty?h.cost/h.qty:0,q=Math.min(t.qty,h.qty);h.real+=q*t.price-t.fees-q*avg;h.cost-=q*avg;h.qty-=q}});
+ return Object.values(by).map(h=>{if(h.qty<1e-9){h.qty=0;h.cost=0}const p=S.prices[h.sym];h.avg=h.qty?h.cost/h.qty:0;h.rec=p;h.ltp=p&&p.p!=null?p.p:null;
+  h.val=h.ltp!=null?h.ltp*h.qty:null;h.unr=h.val!=null?h.val-h.cost:null;
+  h.day=h.ltp!=null&&p.prev?(h.ltp-p.prev)*h.qty:null;
+  h.net=h.val!=null?h.val-charges(h.val,false).t:null;h.netpl=h.net!=null?h.net-h.cost:null;return h})}
+function symbols(){const s=new Set();S.tx.forEach(t=>s.add(t.sym));S.watch.forEach(w=>s.add(w.sym));S.sims.forEach(m=>m.items.forEach(i=>s.add(i.sym)));return[...s]}
+const pcell=s=>{const p=S.prices[s];if(p&&p.p!=null&&!p.m)return`<b>${inr(p.p)}</b><div class="note">${esc(qlabel(p))}</div>`;
+ const nis=!(p&&p.p!=null)&&Array.isArray(S.set.known)&&!S.set.known.includes(s);const why=nis?`<div class="note dn">Not in your price sheet. Add its row to the sheet, then refresh.</div>`:p&&p.err?`<div class="note dn">${p.err==='missing'?'Not in your price sheet. Add its row to the sheet, then refresh.':'Price unavailable in the sheet'}</div>`:p&&p.m?`<div class="note">Manual price</div>`:`<div class="note">Waiting for refresh</div>`;
+ return`<input type="number" step="any" min="0" data-sym="${esc(s)}" value="${p&&p.p!=null?p.p:''}" placeholder="manual" aria-label="Manual price of ${esc(s)}">${why}`};
+const empty=m=>`<div class="empty">${m}</div>`;
+const nm=s=>S.names[s]?`<div class="note">${esc(S.names[s])}</div>`:'';
+
+/* ---------- price sync ---------- */
+function setSt(k,m){st={k,m};paintSt()}
+function paintSt(){const e=document.getElementById('stat'),mk=document.getElementById('mkt');if(!e)return;e.className='stat '+st.k;
+ const lu=S.set.last?fdt(S.set.last):'';const su=S.set.apiUpdated?(isNaN(Date.parse(S.set.apiUpdated))?S.set.apiUpdated:fdt(Date.parse(S.set.apiUpdated))):'';e.textContent=st.k==='ok'&&lu?'Updated '+lu+(su?' · sheet updated '+su:''):st.k==='warn'&&lu?'Updated '+lu+(su?' · sheet updated '+su:'')+' · '+st.m:st.k==='err'&&lu?st.m+' (last update '+lu+')':st.m;mk.textContent=mkt()?'Market open':'Market closed';mk.className='badge '+(mkt()?'up':'')}
+function parseCSV(t){const R=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===','){r.push(c);c=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(c);c='';R.push(r);r=[]}else c+=ch}if(c||r.length){r.push(c);R.push(r)}return R.filter(x=>x.some(c=>String(c).trim()))}
+function toRec(r){const f=x=>{const v=parseFloat(String(x??'').replace(/,/g,''));return isFinite(v)&&v>0?v:null};const p=f(r[1]);if(p==null)return null;const tt=Date.parse(r[3]);
+ return{p,prev:f(r[2]),tt:isNaN(tt)?null:tt,delay:parseFloat(r[4])||0,h:{w1:f(r[5]),m1:f(r[6]),m3:f(r[7]),m6:f(r[8]),y1:f(r[9]),y2:f(r[10]),y3:f(r[11]),y5:f(r[12])},allP:f(r[13]),allD:r[14]?String(r[14]).slice(0,10):null,f:Date.now()}}
+/* Reads the sheet by header names: App Symbol, Google Ticker, Current Price, Status, Last Checked */
+const HDR={sym:['app symbol','nse symbol','symbol','nse ticker','ticker','nse code'],tick:['google ticker'],price:['current price','ltp','price','last price','cmp'],status:['status'],lc:['last checked','last updated','updated','last update']};
+function fromHeader(rows){const hd=rows[0].map(x=>String(x).replace(/^\uFEFF/,'').trim().toLowerCase()),ix=l=>{for(const n of l){const i=hd.indexOf(n);if(i>=0)return i}return-1},
+ a=ix(HDR.sym),g=ix(HDR.tick),c=ix(HDR.price),s=ix(HDR.status),l=ix(HDR.lc);
+ if(c<0||(a<0&&g<0))throw new Error('Incorrect column headings. Found: '+rows[0].map(x=>String(x).trim()).filter(Boolean).join(', ')+'. Needed: a symbol column (App Symbol / NSE Symbol / Symbol) and a price column (Current Price / LTP).');
+ return rows.slice(1).map(r=>({sym:sym((a>=0&&String(r[a]||'').trim()?r[a]:g>=0?r[g]:'')||''),price:r[c],status:s>=0?String(r[s]||'').trim():'Available',lc:l>=0?String(r[l]||'').trim():''})).filter(x=>x.sym)}
+function recFromRow(x){const p=parseFloat(String(x.price??'').replace(/[₹,\s]/g,''));if(!isFinite(p)||p<=0)return null;if(x.status&&x.status.toLowerCase()!=='available')return null;
+ return{p,prev:null,tt:parseLC(x.lc),lc:x.lc,delay:0,h:{},allP:null,allD:null,f:Date.now()}}
+function fillEntries(){S.sims.forEach(m=>m.items.forEach(i=>{const p=S.prices[i.sym];if(i.entry==null&&p&&p.p>0)i.entry=p.p}));S.watch.forEach(w=>{const p=S.prices[w.sym];if(w.amt&&w.entry==null&&p&&p.p>0)w.entry=p.p});save()}
+function priceNote(s){const p=S.prices[s];return p&&p.p!=null?'':' No price for '+s+' yet: add it to your price sheet if needed, then press Refresh prices.'}
+function jsonp(base,ms=15000){return new Promise((res,rej)=>{const cb='pdJsonp'+Date.now()+Math.floor(Math.random()*1e4);let done=false,sc;
+ const end=()=>{done=true;clearTimeout(tm);delete window[cb];if(sc)sc.remove()};
+ const tm=setTimeout(()=>{if(!done){end();rej(new Error('The price API did not return JSONP data in time. Check that the script is deployed for "Anyone" and supports the callback parameter.'))}},ms);
+ window[cb]=d=>{if(done)return;end();res(d)};
+ sc=document.createElement('script');sc.async=true;sc.onerror=()=>{if(!done){end();rej(new Error('Could not load the price API (offline, blocked, or the script is not deployed for Anyone).'))}};
+ sc.src=base+(base.includes('?')?'&':'?')+'callback='+cb+'&_='+Date.now();document.head.appendChild(sc)})}
+async function sync(manual){
+ if(busy)return;const url=S.set.script||S.set.sheet;
+ if(!url){setSt('err','No price source set. Open Settings.');if(manual)location.hash='Settings';return}
+ busy=true;setSt('sync','Refreshing prices…');
+ try{let txt,upd='';
+  if(S.set.script){const j=await jsonp(S.set.script);
+   if(!j||typeof j!=='object')throw new Error('The price API sent an unexpected reply.');
+   if(j.success!==true)throw new Error('The price API reported an error'+(j.error||j.message?': '+(j.error||j.message):'.'));
+   let c=j.csv!=null?j.csv:j.data!=null?j.data:j.result;if(Array.isArray(c))c=c.map(r=>Array.isArray(r)?r.map(x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"').join(','):String(r)).join('\n');
+   if(typeof c!=='string'||!c.trim())throw new Error('The price API returned no CSV data.');
+   txt=c.replace(/^\uFEFF/,'').trim();upd=j.lastUpdated?String(j.lastUpdated):''}
+  else{const r=await fetch(url+(url.includes('?')?'&':'?')+'_='+Date.now(),{cache:'no-store'});
+   if(!r.ok)throw new Error('The price link is not accessible (HTTP '+r.status+'). Check that the sheet is still published to the web as CSV.');
+   txt=(await r.text()).replace(/^\uFEFF/,'').trim();
+   if(!txt)throw new Error('The price link returned an empty file.');
+   if(/^<(!doctype|html)/i.test(txt))throw new Error('The price link returned a web page, not CSV. Use the CSV link (ending output=csv) of a sheet published to the web.')}
+  const rows=parseCSV(txt);if(!rows.length)throw new Error('The price data contained no rows.');
+  const list=fromHeader(rows).map(x=>({sym:x.sym,rec:recFromRow(x)}));
+  const got={},dup=new Set(),inSheet=new Set(list.map(x=>x.sym));
+  list.forEach(x=>{if(!x.rec)return;if(got[x.sym]){if(got[x.sym].p!==x.rec.p)dup.add(x.sym);return}got[x.sym]=x.rec});
+  if(!Object.keys(got).length)throw new Error('Every row in the sheet is unavailable or has an invalid price (check the Status and Current Price columns).');
+  Object.keys(got).forEach(s=>{S.prices[s]=got[s]});
+  const miss=[],nis=[],una=[];symbols().forEach(s=>{if(got[s])return;const old=S.prices[s],listed=inSheet.has(s);(listed?una:nis).push(s);miss.push(s);
+   if(old&&old.p!=null&&!old.m){if(listed)old.err='stale'}else if(!old||old.p==null){S.prices[s]={p:null,err:listed?'unavailable':'missing'}}});
+  S.set.known=[...inSheet];S.set.apiUpdated=upd;fillEntries();S.set.last=Date.now();save();
+  const tts=Object.values(got).map(x=>x.tt).filter(Boolean),old=tts.length&&(Date.now()-Math.max(...tts))/36e5>36;
+  const warn=[];if(nis.length)warn.push('Not found in your sheet: '+nis.join(', '));if(una.length)warn.push('Sheet has no valid price for: '+una.join(', '));if(dup.size)warn.push('Duplicate rows with different prices: '+[...dup].join(', ')+' (first row used)');if(old)warn.push('Sheet data may be outdated');
+  setSt(warn.length?'warn':'ok',warn.join('. '));if(manual&&miss.length)toast('No current price for: '+miss.join(', '));
+ }catch(e){const m=e instanceof TypeError||/fetch/i.test(e.message||'')?'Could not reach the CSV (network problem, or Chrome blocked it with CORS). Check the price links in Settings.':(e.message||'Unknown error');setSt('err','Refresh failed, showing last saved prices. '+m);if(manual)toast('Could not refresh prices. Your last saved prices are still shown.')}
+ busy=false;softRender()}
+function softRender(){if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){pending=true}else render()}
+document.addEventListener('focusout',()=>{if(pending)setTimeout(()=>{if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){pending=false;render()}},50)});
+
+/* ---------- views ---------- */
+const V={
+Dashboard(){const H=calc(),open=H.filter(h=>h.qty>0);
+ const inv=open.reduce((a,h)=>a+h.cost,0),pr=open.filter(h=>h.val!=null),val=pr.reduce((a,h)=>a+h.val,0),unr=pr.reduce((a,h)=>a+h.unr,0),
+ net=pr.reduce((a,h)=>a+h.netpl,0),dayc=open.filter(h=>h.day!=null).reduce((a,h)=>a+h.day,0),real=H.reduce((a,h)=>a+h.real,0),miss=open.length-pr.length;
+ if(open.length&&!miss){S.snaps[today()]=val;save()}
+ const k=(l,v,c)=>`<div class="card kpi"><small>${l}</small><b class="${c||''}">${v}</b></div>`;
+ let h=`<h2>Dashboard</h2><div class="grid">${k('Invested (open positions)',inr(inv))}${k('Current value',inr(val))}${k('Unrealised P&amp;L',inr(unr)+' ('+pc(pr.length&&inv?unr/pr.reduce((a,x)=>a+x.cost,0)*100:null)+')',cls(unr))}${k('Est. P&amp;L after selling charges',inr(net),cls(net))}${k('Change today',inr(dayc),cls(dayc))}${k('Realised P&amp;L',inr(real),cls(real))}${k('Total P&amp;L',inr(unr+real),cls(unr+real))}</div>`;
+ if(miss)h+=`<p class="note">${miss} holding(s) have no price yet, so totals exclude them.</p>`;
+ h+=`<div class="two"><div class="card"><h3>Allocation by current value</h3><canvas id="c1"></canvas></div><div class="card"><h3>Portfolio value over time</h3><canvas id="c2"></canvas><p class="note">One point is saved each day you open this page with every holding priced.</p></div></div>`;
+ return{h,after(){if(!window.Chart)return;
+  if(pr.length)charts.push(new Chart(c1,{type:'doughnut',data:{labels:pr.map(x=>x.sym),datasets:[{data:pr.map(x=>x.val),backgroundColor:['#102746','#285582','#4f86bd','#8fb4da','#c3d7ec','#6b7f99','#2c9c7a','#d6a23a']}]}}));
+  const d=Object.keys(S.snaps).sort();if(d.length)charts.push(new Chart(c2,{type:'line',data:{labels:d,datasets:[{label:'Value (INR)',data:d.map(x=>S.snaps[x]),borderColor:'#285582',tension:.25}]},options:{plugins:{legend:{display:false}}}}))}}},
+Holdings(){const A=calc(),H=A.filter(h=>h.qty>0),R=A.filter(x=>x.real!==0);
+ let h=`<h2>My Holdings</h2><div class="card tw">`;
+ h+=H.length?`<table><tr><th>Stock</th><th>Qty</th><th>Avg cost</th><th>Purchase cost</th><th>Market price</th><th>Current value</th><th>Unrealised P&amp;L</th><th>Return</th><th>Today</th><th>Net sell value*</th><th>Net P&amp;L*</th></tr>${H.map(x=>`<tr><td><b>${esc(x.sym)}</b>${nm(x.sym)}</td><td>${num(x.qty)}</td><td>${inr(x.avg)}</td><td>${inr(x.cost)}</td><td>${pcell(x.sym)}</td><td>${inr(x.val)}</td><td class="${cls(x.unr)}">${inr(x.unr)}</td><td class="${cls(x.unr)}">${pc(x.unr==null?null:x.unr/x.cost*100)}</td><td class="${cls(x.day)}">${inr(x.day)}</td><td>${inr(x.net)}</td><td class="${cls(x.netpl)}">${inr(x.netpl)}</td></tr>`).join('')}</table>`:empty('No open holdings. Add a buy on the Transactions page.');
+ h+=`</div><p class="note">*Estimated after delivery selling charges (STT, exchange, SEBI, GST, stamp, DP, brokerage from Settings). Unrealised P&amp;L is before selling charges. Prices come from your Google Sheet; "–" means no price is available.</p><h3 style="margin-top:18px">Realised P&amp;L by stock</h3><div class="card tw">`;
+ h+=R.length?`<table><tr><th>Stock</th><th>Realised P&amp;L</th></tr>${R.map(x=>`<tr><td>${esc(x.sym)}</td><td class="${cls(x.real)}">${inr(x.real)}</td></tr>`).join('')}</table>`:empty('No sells recorded yet.');
+ return{h:h+'</div>'}},
+Transactions(){const T=[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+ let h=`<h2>Transactions</h2><div class="card"><form class="f" data-form="tx"><label>Company (optional)<input name="name" placeholder="Eternal"></label><label>NSE symbol<input name="sym" required placeholder="ETERNAL"></label><label>Type<select name="type"><option>BUY</option><option>SELL</option></select></label><label>Quantity<input name="qty" type="number" step="any" min="0.0001" required></label><label>Price (INR)<input name="price" type="number" step="any" min="0" required></label><label>Charges (INR)<input name="fees" type="number" step="any" min="0" value="0"></label><label>Date<input name="date" type="date" value="${today()}" required></label><button>Add transaction</button></form><p class="note">Prices come from your Google Sheet and refresh when the app opens or when you press Refresh prices.</p>`;
+ h+=T.length?`<div class="tw"><table><tr><th>Date</th><th>Stock</th><th>Type</th><th>Qty</th><th>Price</th><th>Charges</th><th></th></tr>${T.map(t=>`<tr><td>${t.date}</td><td>${esc(t.sym)}</td><td class="${t.type==='BUY'?'up':'dn'}">${t.type}</td><td>${num(t.qty)}</td><td>${inr(t.price)}</td><td>${inr(t.fees)}</td><td><button class="x" data-act="deltx" data-id="${t.id}" aria-label="Delete">Delete</button></td></tr>`).join('')}</table></div>`:empty('No transactions yet.');
+ return{h:h+'</div>'}},
+Watchlist(){const known=[...new Set([...symbols()])].sort();if(!hyp.sym||!known.includes(hyp.sym))hyp.sym=known[0]||'';
+ let h=`<h2>Watchlist</h2><div class="card"><form class="f" data-form="watch"><label>NSE symbol<input name="sym" required placeholder="TCS"></label><label>Target price (optional)<input name="target" type="number" step="any" min="0"></label><label>Hypothetical amount (optional)<input name="amt" type="number" step="any" min="1" placeholder="10000"></label><label>Note<input name="note" placeholder="Why watching"></label><button>Add to watchlist</button></form>`;
+ h+=S.watch.length?`<div class="tw"><table><tr><th>Stock</th><th>Latest price</th><th>1D</th><th>1W</th><th>1M</th><th>1Y</th><th>5Y</th><th>To target</th><th>Hypothetical</th><th>Note</th><th></th></tr>${S.watch.map((w,i)=>{const p=S.prices[w.sym],lp=p?.p,d=w.target&&lp?(w.target-lp)/lp*100:null,
+  hv=w.amt&&w.entry&&lp?w.amt/w.entry*lp:null;
+  return`<tr><td><b>${esc(w.sym)}</b></td><td>${pcell(w.sym)}</td>${['d1','w1','m1','y1','y5'].map(k=>{const c=chg(p,k);return`<td class="${cls(c)}">${pc(c)}</td>`}).join('')}<td class="${cls(d)}">${pc(d)}</td><td>${w.amt?`${inr(w.amt)} → ${inr(hv)}<div class="${cls(hv==null?null:hv-w.amt)} note">${hv==null?'pending first price':pc((hv-w.amt)/w.amt*100)}</div>`:'–'}</td><td style="text-align:left">${esc(w.note)}</td><td><button class="x" data-act="delw" data-i="${i}">Remove</button></td></tr>`}).join('')}</table></div><p class="note">"–" means that period's history is not available for the stock. Hypothetical amounts start from the first price synced after you add them.</p>`:empty('Your watchlist is empty.');
+ h+=`</div><h3 style="margin-top:18px">If I had invested…</h3><div class="card"><form class="f" data-form="hyp"><label>Stock<select name="sym">${known.map(s=>`<option ${s===hyp.sym?'selected':''}>${esc(s)}</option>`).join('')}</select></label><label>Amount (INR)<input name="amt" type="number" step="any" min="1" value="${hyp.amt}" required></label><button>Show hypothetical returns</button></form>`;
+ const p=S.prices[hyp.sym];
+ if(!known.length)h+=empty('Add a stock to a holding or the watchlist first.');
+ else if(!p||p.p==null)h+=empty('No current price for '+esc(hyp.sym)+' yet. Press Refresh prices.');
+ else h+=`<div class="tw"><table><tr><th>Invested</th><th>Price then</th><th>Units</th><th>Value today</th><th>Profit/loss</th><th>Return</th></tr>${PER.map(([l,k])=>{const t=hist(p,k);
+  if(!t)return`<tr><td>${l} ago</td><td colspan="5" class="note" style="text-align:left">Not available from the data source</td></tr>`;
+  const q=hyp.amt/t,v=q*p.p;return`<tr><td>${l==='All'?'Earliest data'+(p.allD?' ('+p.allD+')':''):l+' ago'}</td><td>${inr(t)}</td><td>${num(q)}</td><td>${inr(v)}</td><td class="${cls(v-hyp.amt)}">${inr(v-hyp.amt)}</td><td class="${cls(v-hyp.amt)}">${pc((v-hyp.amt)/hyp.amt*100)}</td></tr>`}).join('')}</table></div><p class="note">Based on the closing price on or just after each date. Excludes dividends and all charges; prices are as provided by Google Finance.</p>`;
+ return{h:h+'</div>'}},
+'What-If'(){let h=`<h2>What-If portfolios</h2><div class="card"><p class="note">Virtual only: these never affect your holdings. One stock per line as <b>SYMBOL</b> (entry price is taken from the first synced price), or <b>SYMBOL, entry price</b>, plus an optional third value for a custom amount in individual mode.</p><form class="f" data-form="sim"><label>Name<input name="name" required placeholder="IT stocks idea"></label><label>Mode<select name="mode"><option value="equal">Equal allocation (total split equally)</option><option value="indiv">Individual amount per stock</option></select></label><label>Amount (INR)<input name="amt" type="number" min="1" step="any" required value="100000"></label><label>Start date<input name="date" type="date" value="${today()}"></label><label style="grid-column:1/-1">Stocks<textarea name="lines" rows="4" required placeholder="ONGC&#10;TCS, 3900"></textarea></label><button>Create virtual portfolio</button></form></div>`;
+ if(!S.sims.length)return{h:h+empty('No virtual portfolios yet.')};
+ const sums=[],cards=S.sims.map((m,i)=>{let inv=0,val=0,ok=true;const rows=m.items.map(it=>{const p=S.prices[it.sym]?.p,q=it.entry?it.amt/it.entry:null,v=q!=null&&p!=null?q*p:null;inv+=it.amt;if(v==null)ok=false;else val+=v;
+   return`<tr><td>${esc(it.sym)}</td><td>${it.entry?inr(it.entry):'pending'}</td><td>${inr(it.amt)}</td><td>${num(q)}</td><td>${pcell(it.sym)}</td><td>${inr(v)}</td><td class="${cls(v==null?null:v-it.amt)}">${pc(v==null?null:(v-it.amt)/it.amt*100)}</td></tr>`}).join('');
+  sums.push({n:m.name,inv,val:ok?val:null,r:ok?(val-inv)/inv*100:null});
+  return`<div class="card" style="margin-top:14px"><h3>${esc(m.name)} <span class="note">· ${m.mode==='equal'?'equal allocation':'individual'} · from ${m.date}</span> <button class="x" data-act="delsim" data-i="${i}">Delete</button></h3><div class="tw"><table><tr><th>Stock</th><th>Entry</th><th>Invested</th><th>Units</th><th>Price</th><th>Value</th><th>Return</th></tr>${rows}</table></div><p><b>Invested ${inr(inv)}</b> · ${ok?`Value ${inr(val)} · <span class="${cls(val-inv)}">${inr(val-inv)} (${pc((val-inv)/inv*100)})</span>`:'<span class="note">Waiting for prices.</span>'}</p></div>`}).join('');
+ if(sums.length>1)h+=`<div class="card" style="margin-top:14px"><h3>Compare virtual portfolios</h3><div class="tw"><table><tr><th>Portfolio</th><th>Invested</th><th>Value</th><th>Return</th></tr>${[...sums].sort((a,b)=>(b.r??-1e9)-(a.r??-1e9)).map(x=>`<tr><td>${esc(x.n)}</td><td>${inr(x.inv)}</td><td>${inr(x.val)}</td><td class="${cls(x.r)}">${pc(x.r)}</td></tr>`).join('')}</table></div><p class="note">Ranked best to worst.</p></div>`;
+ return{h:h+cards}},
+Calculator(){return{h:`<h2>Transaction cost calculator</h2><div class="card"><form class="f" data-form="calc"><label>Segment<select name="seg"><option value="d">Equity delivery</option><option value="i">Equity intraday</option></select></label><label>Buy price<input name="b" type="number" step="any" required></label><label>Sell price<input name="s" type="number" step="any" required></label><label>Quantity<input name="q" type="number" step="any" required></label><label>Brokerage per order (INR)<input name="brk" type="number" step="any" min="0" value="${S.set.brk}"></label><label>DP charge on sell (INR)<input name="dp" type="number" step="any" min="0" value="${S.set.dp}"></label><button>Calculate</button></form><div id="calcout"></div><p class="note">Uses NSE rates: STT 0.1% (delivery, both sides) or 0.025% (intraday, sell), exchange fee 0.00297%, SEBI 0.0001%, stamp duty 0.015% / 0.003% on buy, GST 18% on brokerage and fees. Rates change; verify against your broker's contract note.</p></div>`}},
+Settings(){return{h:`<h2>Settings and backup</h2><div class="two"><div class="card"><h3>Price source (Google Sheets)</h3><p class="note">Prices refresh when you open the app and when you press Refresh prices. Prices come from your Apps Script price API.</p><label>Price API link (Google Apps Script, JSONP)<input id="script" value="${esc(S.set.script)}" placeholder="https://script.google.com/macros/s/.../exec"></label><p class="note">Used first. Clear it to use the published CSV link below instead.</p><label>Published CSV link (used only when the API link is empty)<input id="sheet" value="${esc(S.set.sheet)}" placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"></label><p class="note">Expected columns: App Symbol, Google Ticker, Current Price, Status, Last Checked. Add a row for each new stock.</p><p><button data-act="savesheet">Save links</button> <button class="g" data-act="sync">Refresh now</button></p></div>
+<div class="card"><h3>Selling charges</h3><div class="f"><label>Brokerage per order (INR)<input id="sbrk" type="number" step="any" min="0" value="${S.set.brk}"></label><label>DP charge on sell (INR)<input id="sdp" type="number" step="any" min="0" value="${S.set.dp}"></label></div><p><button class="g" data-act="savechg">Save charges</button></p><h3>Backup</h3><p><button data-act="exp">Export backup (JSON)</button> <button class="g" data-act="expcsv">Export transactions (CSV)</button></p><p><label>Restore from backup<input type="file" id="imp" accept=".json"></label></p><p><button class="x" data-act="wipe">Erase all data</button></p></div></div>${(()=>{const k=Array.isArray(S.set.known)?[...S.set.known].sort():[];return`<div class="card" style="margin-top:14px"><h3>Prices loaded from the sheet (${k.length})</h3>${k.length?`<div class="tw" style="max-height:320px;overflow:auto"><table><tr><th>Symbol</th><th>Price</th><th>Checked</th></tr>${k.map(x=>{const p=S.prices[x];return`<tr><td>${esc(x)}</td><td>${p&&p.p!=null?inr(p.p):'<span class="note">no valid price</span>'}</td><td>${esc(p&&p.lc||'')}</td></tr>`}).join('')}</table></div>`:empty('Nothing loaded yet. Press Refresh prices.')}<p class="note">Every row of the sheet is read. A new stock appears here after the next refresh.</p></div>`})()}<p class="note">Data is stored only in this browser on this computer. Export a backup regularly.</p>`}}};
+
+function render(){charts.forEach(c=>c.destroy());charts=[];if(!TABS.includes(tab))tab='Dashboard';
+ document.getElementById('nav').innerHTML=TABS.map(t=>`<a href="#${t}" class="${t===tab?'on':''}">${t}</a>`).join('');
+ document.documentElement.dataset.theme=S.set.theme;const r=V[tab]();app.innerHTML=r.h;r.after&&r.after();paintSt()}
+addEventListener('hashchange',()=>{tab=location.hash.slice(1);render()});
+
+document.addEventListener('submit',e=>{const f=e.target.dataset.form;if(!f)return;e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
+ if(f==='tx'){const s=sym(d.sym),q=+d.qty;if(!/^[A-Z0-9&\-]{1,20}$/.test(s))return toast('Enter a valid NSE symbol, for example ETERNAL');
+  if(d.type==='SELL'){const h=calc().find(x=>x.sym===s);if(!h||h.qty+1e-9<q)return toast('You hold '+num(h?h.qty:0)+' of '+s+'. Reduce the sell quantity.')}
+  S.tx.push({id:Date.now(),sym:s,type:d.type,qty:q,price:+d.price,fees:+d.fees||0,date:d.date});if(d.name.trim())S.names[s]=d.name.trim();save();fillEntries();toast('Transaction added.'+priceNote(s));render()}
+ if(f==='watch'){const s=sym(d.sym);if(S.watch.some(w=>w.sym===s))return toast(s+' is already on your watchlist');S.watch.push({sym:s,target:+d.target||0,note:d.note,amt:+d.amt||0,entry:null,added:today()});fillEntries();toast('Added to watchlist.'+priceNote(s));render()}
+ if(f==='hyp'){hyp={sym:d.sym,amt:+d.amt};render()}
+ if(f==='sim'){const L=d.lines.split('\n').map(l=>l.split(/[,\t]+/).map(x=>x.trim())).filter(a=>a[0]);const bad=L.find(a=>a[1]&&!(+a[1]>0));
+  if(!L.length||bad)return toast('Each line needs a symbol; an entry price, if given, must be above zero');
+  S.sims.push({id:Date.now(),name:d.name,mode:d.mode,date:d.date,items:L.map(a=>({sym:sym(a[0]),entry:+a[1]>0?+a[1]:null,amt:d.mode==='equal'?+d.amt/L.length:(+a[2]>0?+a[2]:+d.amt)}))});
+  fillEntries();toast('Virtual portfolio created');render()}
+ if(f==='calc'){const q=+d.q,del=d.seg==='d',B=+d.b*q,Sv=+d.s*q;S.set.brk=+d.brk;S.set.dp=+d.dp;save();
+  const a=charges(B,1,del),b=charges(Sv,0,del),tot=a.t+b.t,gross=Sv-B,row=(l,x,y)=>`<tr><td>${l}</td><td>${inr(x)}</td><td>${inr(y)}</td></tr>`;
+  calcout.innerHTML=`<div class="tw"><table><tr><th>Charge</th><th>Buy</th><th>Sell</th></tr>${row('Brokerage',a.br,b.br)}${row('STT',a.stt,b.stt)}${row('Exchange fee',a.tx,b.tx)}${row('SEBI fee',a.se,b.se)}${row('GST',a.gst,b.gst)}${row('Stamp duty',a.sd,b.sd)}${row('DP charge',a.dp,b.dp)}${row('<b>Total</b>',a.t,b.t)}</table></div><p>Gross P&amp;L <b class="${cls(gross)}">${inr(gross)}</b> · Total charges <b>${inr(tot)}</b> (${(tot/(B+Sv)*100).toFixed(3)}% of turnover) · Net P&amp;L <b class="${cls(gross-tot)}">${inr(gross-tot)}</b></p>`}});
+
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.dataset.sym){const v=parseFloat(t.value),s=t.dataset.sym;if(t.value===''||!(v>0))delete S.prices[s];else S.prices[s]={p:v,m:true,f:0};save();render()}
+ if(t.id==='imp'&&t.files[0]){const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!Array.isArray(o.tx))throw 0;S={...DEF(),...o,set:{...DEF().set,...(o.set||{})}};if(!(o.set&&o.set.apiMig))S.set.apiMig=0;mig(S);save();toast('Backup restored');render();sync()}catch(x){toast('That file is not a valid Portfolio Desk backup')}};r.readAsText(t.files[0])}});
+function dl(name,txt,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,i=+b.dataset.i;
+ if(a==='sync')sync(true);
+ if(a==='theme'){S.set.theme=S.set.theme==='dark'?'light':'dark';save();render()}
+ if(a==='deltx'&&confirm('Delete this transaction?')){S.tx=S.tx.filter(t=>t.id!==+b.dataset.id);save();render()}
+ if(a==='delw'){S.watch.splice(i,1);save();render()}
+ if(a==='delsim'&&confirm('Delete this virtual portfolio?')){S.sims.splice(i,1);save();render()}
+ if(a==='savesheet'){const u=script.value.trim(),c=sheet.value.trim();if((u&&!/^https:\/\//.test(u))||(c&&!/^https:\/\//.test(c)))return toast('Links must start with https://');S.set.script=u;S.set.sheet=c;save();toast('Links saved');sync(true)}
+ if(a==='savechg'){S.set.brk=+sbrk.value||0;S.set.dp=+sdp.value||0;save();toast('Charges saved')}
+ if(a==='exp')dl('portfolio-backup-'+today()+'.json',JSON.stringify(S,null,1),'application/json');
+ if(a==='expcsv')dl('transactions-'+today()+'.csv','date,symbol,type,qty,price,charges\n'+S.tx.map(t=>[t.date,t.sym,t.type,t.qty,t.price,t.fees].join(',')).join('\n'),'text/csv');
+ if(a==='wipe'&&confirm('Erase ALL portfolio data from this browser? Export a backup first.')){S=DEF();save();render()}});
+render();sync(false);setInterval(paintSt,30000);
+</script>
+</body>
+</html>
